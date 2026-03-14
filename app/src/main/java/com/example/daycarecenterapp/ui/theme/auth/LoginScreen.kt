@@ -42,12 +42,14 @@ fun LoginScreen(
         if (prevLoading && !uiState.loading && uiState.errorMessage.isNullOrBlank()) {
             // read role from session to decide route
             val role = SessionManager.getRole(context)
-            if (role == "admin") {
-                navController.navigate(Screen.AdminDashboard.route) {
+            when (role) {
+                "admin" -> navController.navigate(Screen.AdminDashboard.route) {
                     popUpTo(Screen.Login.route) { inclusive = true }
                 }
-            } else {
-                navController.navigate(Screen.Dashboard.route) {
+                "parent" -> navController.navigate(Screen.ParentDashboard.route) {
+                    popUpTo(Screen.Login.route) { inclusive = true }
+                }
+                else -> navController.navigate(Screen.Dashboard.route) {
                     popUpTo(Screen.Login.route) { inclusive = true }
                 }
             }

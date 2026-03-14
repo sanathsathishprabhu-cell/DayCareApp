@@ -72,8 +72,14 @@ fun MainScreen(authViewModel: AuthViewModel) {
         "Settings" to Screen.Settings.route
     )
 
+    val parentItems = listOf(
+        "My Dashboard" to Screen.ParentDashboard.route,
+        "Settings" to Screen.Settings.route
+    )
+
     val drawerItems = when (sessionRole) {
         "admin" -> adminItems
+        "parent" -> parentItems
         else -> staffItems
     }
     val DEFAULT_INST_NAME = "kidzeeyeyyadi"

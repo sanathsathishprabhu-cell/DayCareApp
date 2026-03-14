@@ -1040,5 +1040,72 @@ object FirebaseRepository {
     }
 
 
+    /**
+     * Fetch all kids for a given institution where parentUid matches the provided uid.
+     * Used by ParentDashboardScreen to show a parent their own child(ren).
+     */
+    fun getKidsByParentUid(
+        instId: String,
+        parentUid: String,
+        callback: (List<Kid>) -> Unit
+    ) {
+        if (instId.isBlank() || parentUid.isBlank()) {
+            callback(emptyList())
+            return
+        }
+        kidsColFor(instId)
+            .whereEqualTo("parentUid", parentUid)
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents.mapNotNull { doc ->
+                    try {
+                        val k = doc.toObject(Kid::class.java) ?: return@mapNotNull null
+                        k.copy(id = doc.id)
+                    } catch (e: Exception) {
+                        Log.w(TAG_REPO, "getKidsByParentUid: parse error ${e.message}")
+                        null
+                    }
+                }
+                callback(list)
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG_REPO, "getKidsByParentUid failed: ${e.message}")
+                callback(emptyList())
+            }
+    }
+
+    /**
+     * Returns up to 20 most-recent institution-wide messages for display on the parent dashboard.
+     */
+    fun getRecentMessagesForParent(
+        instId: String,
+        callback: (List<Pair<String, String>>) -> Unit
+    ) {
+        if (instId.isBlank()) {
+            callback(emptyList())
+            return
+        }
+        messagesColFor(instId)
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(20)
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents.mapNotNull { doc ->
+                    val title = doc.getString("title") ?: doc.getString("content") ?: ""
+                    val createdAt = doc.getTimestamp("createdAt")
+                    val dateFmt = if (createdAt != null) {
+                        java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+                            .format(createdAt.toDate())
+                    } else ""
+                    if (title.isNotBlank()) Pair(title, dateFmt) else null
+                }
+                callback(list)
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG_REPO, "getRecentMessagesForParent failed: ${e.message}")
+                callback(emptyList())
+            }
+    }
+
     // End of object
 }
