@@ -1,27 +1,42 @@
 package com.example.daycarecenterapp.screens.addkid
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.navigation.NavHostController
+import coil.compose.AsyncImage
 import com.example.daycarecenterapp.data.local.SessionManager
 import com.example.daycarecenterapp.repository.FirebaseRepository
 import com.example.daycarecenterapp.screens.kids.KidsViewModel
 import com.example.daycarecenterapp.screens.kids.models.Kid
 import com.example.daycarecenterapp.screens.kids.models.KidCategory
-import com.google.firebase.auth.FirebaseAuth
+import com.yalantis.ucrop.UCrop
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -32,7 +47,6 @@ fun AddKidScreen(
     viewModel: KidsViewModel
 ) {
     val context = LocalContext.current
-    // Default institution forced per your request
     val instIdDefault = "kidzeeyeyyadi"
     val instIdFromSession = SessionManager.getActiveInstitutionId(context)
     val instId = instIdFromSession ?: instIdDefault
@@ -47,6 +61,105 @@ fun AddKidScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Temp file for camera capture — a new file is created each time camera is launched
+    val cameraImageFile = remember { mutableStateOf<File?>(null) }
+    val cameraImageUri = remember { mutableStateOf<Uri?>(null) }
+
+    // UCrop launcher
+    val uCropLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+            val croppedUri = UCrop.getOutput(result.data!!)
+            if (croppedUri != null) selectedImageUri = croppedUri
+        }
+    }
+
+    fun launchUCrop(sourceUri: Uri) {
+        val destinationFile = File(context.cacheDir, "cropped_kid_${System.currentTimeMillis()}.jpg")
+        val cropIntent = UCrop.of(sourceUri, Uri.fromFile(destinationFile))
+            .withAspectRatio(1f, 1f)
+            .withMaxResultSize(512, 512)
+            .getIntent(context)
+        uCropLauncher.launch(cropIntent)
+    }
+
+    // Gallery picker launcher
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { launchUCrop(it) }
+    }
+
+    // Camera launcher
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = cameraImageUri.value
+        if (success && uri != null) launchUCrop(uri)
+    }
+
+    // Permission launchers
+    var showImagePickerDialog by remember { mutableStateOf(false) }
+
+    fun launchCamera() {
+        val file = File(context.cacheDir, "kid_camera_${System.currentTimeMillis()}.jpg")
+        cameraImageFile.value = file
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        cameraImageUri.value = uri
+        cameraLauncher.launch(uri)
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCamera()
+        else Toast.makeText(context, "Camera permission denied", Toast.LENGTH_SHORT).show()
+    }
+
+    val storagePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) galleryLauncher.launch("image/*")
+        else Toast.makeText(context, "Storage permission denied", Toast.LENGTH_SHORT).show()
+    }
+
+    // Image picker dialog
+    if (showImagePickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showImagePickerDialog = false },
+            title = { Text("Add Photo") },
+            text = { Text("Choose a photo source") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImagePickerDialog = false
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+                        launchCamera()
+                    } else {
+                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }) { Text("Camera") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showImagePickerDialog = false
+                    val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                        Manifest.permission.READ_MEDIA_IMAGES
+                    else
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    if (ContextCompat.checkSelfPermission(context, perm)
+                        == PackageManager.PERMISSION_GRANTED) {
+                        galleryLauncher.launch("image/*")
+                    } else {
+                        storagePermLauncher.launch(perm)
+                    }
+                }) { Text("Gallery") }
+            }
+        )
+    }
 
     if (showDatePicker) {
         LaunchedEffect(Unit) {
@@ -63,6 +176,7 @@ fun AddKidScreen(
                 calendar.get(Calendar.MONTH),
                 calendar.get(Calendar.DAY_OF_MONTH)
             ).apply {
+                datePicker.maxDate = System.currentTimeMillis()
                 setOnCancelListener { showDatePicker = false }
                 setOnDismissListener { showDatePicker = false }
             }.show()
@@ -76,10 +190,48 @@ fun AddKidScreen(
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Register New Kid (Institution: $instId)", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(12.dp))
+        Text("Register New Kid", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(4.dp))
+        Text("Institution: $instId", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
 
-        OutlinedTextField(value = childName, onValueChange = { childName = it }, label = { Text("Child's Name") }, modifier = Modifier.fillMaxWidth())
+        // Photo picker
+        Box(
+            modifier = Modifier
+                .size(100.dp)
+                .clip(CircleShape)
+                .clickable { showImagePickerDialog = true },
+            contentAlignment = Alignment.Center
+        ) {
+            if (selectedImageUri != null) {
+                AsyncImage(
+                    model = selectedImageUri,
+                    contentDescription = "Kid photo",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = CircleShape
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.AddAPhoto,
+                            contentDescription = "Add photo",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Text("Tap to add photo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedTextField(value = childName, onValueChange = { childName = it }, label = { Text("Child's Name *") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
 
         Text("Category", style = MaterialTheme.typography.bodyMedium)
@@ -103,7 +255,7 @@ fun AddKidScreen(
         OutlinedTextField(
             value = birthday,
             onValueChange = {},
-            label = { Text("Birthday") },
+            label = { Text("Birthday *") },
             readOnly = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -111,12 +263,12 @@ fun AddKidScreen(
         Button(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Pick Birthday") }
 
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = parentName, onValueChange = { parentName = it }, label = { Text("Parent's Name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = parentName, onValueChange = { parentName = it }, label = { Text("Parent's Name *") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = parentContact,
             onValueChange = { if (it.length <= 10 && it.all(Char::isDigit)) parentContact = it },
-            label = { Text("Parent's Contact (10 digits)") },
+            label = { Text("Parent's Contact (10 digits) *") },
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number)
         )
@@ -129,9 +281,8 @@ fun AddKidScreen(
 
         Button(
             onClick = {
-                // validations
                 if (childName.isBlank() || parentName.isBlank() || parentContact.length != 10 || birthday.isBlank()) {
-                    message = "Fill required fields. Parent phone must be 10 digits."
+                    message = "Fill required fields (*). Parent phone must be 10 digits."
                     return@Button
                 }
                 saving = true
@@ -157,10 +308,10 @@ fun AddKidScreen(
                     parentPhone10 = parentContact,
                     parentName = parentName.trim(),
                     parentEmail = if (parentEmail.isBlank()) null else parentEmail.trim(),
-                    imageUri = null
+                    imageUri = selectedImageUri
                 ) { res ->
                     res.onSuccess { kidId ->
-                        Toast.makeText(context, "Kid added (id=$kidId). Parent login: ${parentContact}@parents.daycare.local / password = ${childName.uppercase()}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Kid added! Parent login: ${parentContact} / password = ${childName.uppercase()}", Toast.LENGTH_LONG).show()
                         viewModel.refreshKids(instId)
                         saving = false
                         navController.popBackStack()
