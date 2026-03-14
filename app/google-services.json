@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "507949280975",
+    "project_id": "daycarecenterapp-7301e",
+    "storage_bucket": "daycarecenterapp-7301e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:507949280975:android:be5da3a504a8712f7f91ba",
+        "android_client_info": {
+          "package_name": "com.example.daycarecenterapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "507949280975-25qd1h7rkjlulc3b3vk7212fv629vm49.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.daycarecenterapp",
+            "certificate_hash": "ef99c8e7ab4ebfda091acbd4d78cfc53a4ac9328"
+          }
+        },
+        {
+          "client_id": "507949280975-cj17t7elgmvevsp83fl3ivplfdpogedc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAYhAZCHakXi6GgqHXpdscyFUB3Vap9j54"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "507949280975-cj17t7elgmvevsp83fl3ivplfdpogedc.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
